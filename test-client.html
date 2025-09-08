@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PingMe Chat Test Client</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .auth-section, .chat-section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+        }
+        .messages {
+            height: 300px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 10px;
+            margin-bottom: 10px;
+            background-color: #fafafa;
+        }
+        .message {
+            margin-bottom: 10px;
+            padding: 8px;
+            border-radius: 4px;
+            background-color: white;
+        }
+        .message.own {
+            background-color: #007bff;
+            color: white;
+            margin-left: 50px;
+        }
+        .message.other {
+            background-color: #e9ecef;
+            margin-right: 50px;
+        }
+        input, textarea, button {
+            padding: 8px;
+            margin: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+        }
+        .status.success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .status.error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .status.info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        .form-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .form-row label {
+            min-width: 100px;
+        }
+        .form-row input {
+            flex: 1;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 PingMe Chat Test Client</h1>
+        
+        <!-- Section Authentication -->
+        <div class="auth-section">
+            <h2>🔐 Authentication</h2>
+            <div class="form-row">
+                <label>Email:</label>
+                <input type="email" id="email" placeholder="user@example.com" value="john@example.com">
+            </div>
+            <div class="form-row">
+                <label>Username:</label>
+                <input type="text" id="username" placeholder="johndoe" value="johndoe">
+            </div>
+            <div class="form-row">
+                <label>Password:</label>
+                <input type="password" id="password" placeholder="password123" value="password123">
+            </div>
+            <div class="form-row">
+                <button onclick="register()">Register</button>
+                <button onclick="login()">Login</button>
+                <button onclick="getCurrentUser()">Get Profile</button>
+            </div>
+            <div id="auth-status"></div>
+        </div>
+
+        <!-- Section Conversations -->
+        <div class="chat-section">
+            <h2>💬 Chat</h2>
+            <div class="form-row">
+                <label>Conversation ID:</label>
+                <input type="text" id="conversationId" placeholder="UUID of conversation">
+                <button onclick="getConversations()">Get Conversations</button>
+                <button onclick="createConversation()">Create Conversation</button>
+            </div>
+            <div class="form-row">
+                <button onclick="connectWebSocket()" id="connectBtn">Connect WebSocket</button>
+                <button onclick="disconnectWebSocket()" id="disconnectBtn" disabled>Disconnect</button>
+                <span id="connection-status" class="status info">Disconnected</span>
+            </div>
+            
+            <div class="messages" id="messages"></div>
+            
+            <div class="form-row">
+                <input type="text" id="messageInput" placeholder="Type your message..." onkeypress="if(event.key==='Enter') sendMessage()">
+                <button onclick="sendMessage()">Send</button>
+            </div>
+            
+            <div id="chat-status"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8080/api/v1';
+        const WS_BASE = 'ws://localhost:8080';
+        
+        let authToken = '';
+        let currentUserId = '';
+        let webSocket = null;
+        let currentConversationId = '';
+
+        // Utility functions
+        function showStatus(elementId, message, type = 'info') {
+            const element = document.getElementById(elementId);
+            element.innerHTML = message;
+            element.className = `status ${type}`;
+        }
+
+        function addMessage(content, sender, isOwn = false) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${isOwn ? 'own' : 'other'}`;
+            messageDiv.innerHTML = `
+                <strong>${sender}:</strong><br>
+                ${content}
+                <small style="opacity: 0.7; font-size: 0.8em; display: block; margin-top: 5px;">
+                    ${new Date().toLocaleTimeString()}
+                </small>
+            `;
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        // Authentication functions
+        async function register() {
+            const email = document.getElementById('email').value;
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+
+            try {
+                const response = await fetch(`${API_BASE}/auth/register`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ email, username, password })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    authToken = data.token;
+                    currentUserId = data.user.id;
+                    showStatus('auth-status', `✅ Registration successful! Welcome ${data.user.username}`, 'success');
+                } else {
+                    showStatus('auth-status', `❌ Registration failed: ${data.reason || 'Unknown error'}`, 'error');
+                }
+            } catch (error) {
+                showStatus('auth-status', `❌ Registration error: ${error.message}`, 'error');
+            }
+        }
+
+        async function login() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            try {
+                const response = await fetch(`${API_BASE}/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    authToken = data.token;
+                    currentUserId = data.user.id;
+                    showStatus('auth-status', `✅ Login successful! Welcome back ${data.user.username}`, 'success');
+                } else {
+                    showStatus('auth-status', `❌ Login failed: ${data.reason || 'Unknown error'}`, 'error');
+                }
+            } catch (error) {
+                showStatus('auth-status', `❌ Login error: ${error.message}`, 'error');
+            }
+        }
+
+        async function getCurrentUser() {
+            if (!authToken) {
+                showStatus('auth-status', '❌ Please login first', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/users/me`, {
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`
+                    }
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showStatus('auth-status', `👤 Current user: ${data.username} (${data.email})`, 'info');
+                } else {
+                    showStatus('auth-status', `❌ Failed to get profile: ${data.reason || 'Unknown error'}`, 'error');
+                }
+            } catch (error) {
+                showStatus('auth-status', `❌ Profile error: ${error.message}`, 'error');
+            }
+        }
+
+        // Conversation functions
+        async function getConversations() {
+            if (!authToken) {
+                showStatus('chat-status', '❌ Please login first', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/conversations`, {
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`
+                    }
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    if (data.length > 0) {
+                        const conversationsList = data.map(c => 
+                            `${c.title || 'Untitled'} (${c.id})`
+                        ).join('<br>');
+                        showStatus('chat-status', `📋 Conversations:<br>${conversationsList}`, 'info');
+                        
+                        // Auto-fill first conversation ID
+                        document.getElementById('conversationId').value = data[0].id;
+                    } else {
+                        showStatus('chat-status', '📋 No conversations found', 'info');
+                    }
+                } else {
+                    showStatus('chat-status', `❌ Failed to get conversations: ${data.reason || 'Unknown error'}`, 'error');
+                }
+            } catch (error) {
+                showStatus('chat-status', `❌ Conversations error: ${error.message}`, 'error');
+            }
+        }
+
+        async function createConversation() {
+            if (!authToken) {
+                showStatus('chat-status', '❌ Please login first', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/conversations`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify({
+                        participantIds: [currentUserId],
+                        title: 'Test Conversation'
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    document.getElementById('conversationId').value = data.id;
+                    showStatus('chat-status', `✅ Conversation created: ${data.id}`, 'success');
+                } else {
+                    showStatus('chat-status', `❌ Failed to create conversation: ${data.reason || 'Unknown error'}`, 'error');
+                }
+            } catch (error) {
+                showStatus('chat-status', `❌ Create conversation error: ${error.message}`, 'error');
+            }
+        }
+
+        // WebSocket functions
+        function connectWebSocket() {
+            if (!authToken) {
+                showStatus('chat-status', '❌ Please login first', 'error');
+                return;
+            }
+
+            const conversationId = document.getElementById('conversationId').value;
+            if (!conversationId) {
+                showStatus('chat-status', '❌ Please enter a conversation ID', 'error');
+                return;
+            }
+
+            currentConversationId = conversationId;
+            const wsUrl = `${WS_BASE}/chat/${conversationId}?token=${authToken}`;
+            
+            webSocket = new WebSocket(wsUrl);
+            
+            webSocket.onopen = function() {
+                showStatus('connection-status', 'Connected', 'success');
+                document.getElementById('connectBtn').disabled = true;
+                document.getElementById('disconnectBtn').disabled = false;
+                showStatus('chat-status', '🔌 WebSocket connected successfully', 'success');
+            };
+            
+            webSocket.onmessage = function(event) {
+                try {
+                    const message = JSON.parse(event.data);
+                    const isOwn = message.sender.id === currentUserId;
+                    addMessage(message.content, message.sender.username, isOwn);
+                } catch (error) {
+                    console.error('Error parsing message:', error);
+                    addMessage(event.data, 'System', false);
+                }
+            };
+            
+            webSocket.onclose = function() {
+                showStatus('connection-status', 'Disconnected', 'error');
+                document.getElementById('connectBtn').disabled = false;
+                document.getElementById('disconnectBtn').disabled = true;
+                showStatus('chat-status', '🔌 WebSocket disconnected', 'info');
+            };
+            
+            webSocket.onerror = function(error) {
+                showStatus('chat-status', `❌ WebSocket error: ${error.message || 'Connection error'}`, 'error');
+            };
+        }
+
+        function disconnectWebSocket() {
+            if (webSocket) {
+                webSocket.close();
+                webSocket = null;
+            }
+        }
+
+        async function sendMessage() {
+            const messageInput = document.getElementById('messageInput');
+            const content = messageInput.value.trim();
+            
+            if (!content) return;
+            
+            if (!authToken) {
+                showStatus('chat-status', '❌ Please login first', 'error');
+                return;
+            }
+
+            const conversationId = document.getElementById('conversationId').value;
+            if (!conversationId) {
+                showStatus('chat-status', '❌ Please enter a conversation ID', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/conversations/${conversationId}/messages`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify({ content })
+                });
+
+                if (response.ok) {
+                    messageInput.value = '';
+                    // Message will be received via WebSocket
+                } else {
+                    const data = await response.json();
+                    showStatus('chat-status', `❌ Failed to send message: ${data.reason || 'Unknown error'}`, 'error');
+                }
+            } catch (error) {
+                showStatus('chat-status', `❌ Send message error: ${error.message}`, 'error');
+            }
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            showStatus('auth-status', '👋 Welcome to PingMe! Please register or login to continue.', 'info');
+            showStatus('chat-status', '💬 Login first, then create or select a conversation to start chatting.', 'info');
+        });
+    </script>
+</body>
+</html>
