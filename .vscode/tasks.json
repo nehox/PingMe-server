@@ -1,0 +1,142 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Build",
+            "type": "shell",
+            "command": "swift",
+            "args": ["build"],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared"
+            }
+        },
+        {
+            "label": "Run",
+            "type": "shell",
+            "command": "swift",
+            "args": ["run", "App", "serve"],
+            "group": {
+                "kind": "test",
+                "isDefault": false
+            },
+            "dependsOn": "Build",
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared"
+            }
+        },
+        {
+            "label": "Test",
+            "type": "shell",
+            "command": "swift",
+            "args": ["test"],
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared"
+            }
+        },
+        {
+            "label": "Migrate Database",
+            "type": "shell",
+            "command": "swift",
+            "args": ["run", "App", "migrate", "--yes"],
+            "group": "build",
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared"
+            }
+        },
+        {
+            "label": "Docker: Start PostgreSQL",
+            "type": "shell",
+            "command": "docker-compose",
+            "args": ["up", "-d", "postgres"],
+            "group": "build",
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared"
+            }
+        },
+        {
+            "label": "Docker: Build Image",
+            "type": "shell",
+            "command": "docker",
+            "args": ["build", "-t", "pingme-server", "."],
+            "group": "build",
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared"
+            }
+        },
+        {
+            "label": "Docker: Run All Services",
+            "type": "shell",
+            "command": "docker-compose",
+            "args": ["-f", "docker-compose.yml", "-f", "docker-compose.prod.yml", "up", "-d"],
+            "group": "build",
+            "dependsOn": "Docker: Build Image",
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared"
+            }
+        },
+        {
+            "label": "Docker: Stop Services",
+            "type": "shell",
+            "command": "docker-compose",
+            "args": ["down"],
+            "group": "build",
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared"
+            }
+        },
+        {
+            "label": "Start Development Environment",
+            "type": "shell",
+            "command": "${workspaceFolder}/start-dev.ps1",
+            "windows": {
+                "command": "powershell.exe",
+                "args": ["-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/start-dev.ps1"]
+            },
+            "linux": {
+                "command": "${workspaceFolder}/start-dev.sh"
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": false
+            },
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": true,
+                "panel": "new"
+            }
+        }
+    ]
+}

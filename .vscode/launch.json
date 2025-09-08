@@ -1,0 +1,23 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Launch PingMe Server",
+            "type": "node",
+            "request": "launch",
+            "program": "swift",
+            "args": ["run", "App", "serve"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "env": {
+                "DATABASE_HOST": "localhost",
+                "DATABASE_PORT": "5432",
+                "DATABASE_USERNAME": "postgres",
+                "DATABASE_PASSWORD": "password",
+                "DATABASE_NAME": "pingme",
+                "JWT_SECRET": "debug-secret-key",
+                "LOG_LEVEL": "debug"
+            }
+        }
+    ]
+}
